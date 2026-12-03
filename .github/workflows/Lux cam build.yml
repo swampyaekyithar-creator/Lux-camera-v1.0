@@ -34,24 +34,25 @@ jobs:
       - name: Patch Kotlin Compile Fixes
         run: |
           python3 - << 'EOF'
-          import os, re
+          import os
 
-          # Fix 1 & 2: HardwareCapabilityInspector.kt
+          # Fix HardwareCapabilityInspector.kt (lines 98 & 102)
           p1 = "app/src/main/java/com/luxcam/app/camera/HardwareCapabilityInspector.kt"
           if os.path.exists(p1):
-              txt = open(p1, "r", encoding="utf-8").read()
-              # Replace ImageCapture.OUTPUT_FORMAT_JPEG_R with API 34 JPEG_R int constant (4101)
-              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
-              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-              # Fix missing parameter p1 in getSupportedResolutions / getOutputSizes call
-              txt = re.sub(r'getSupportedResolutions\(\s*\)', 'getSupportedResolutions(android.graphics.ImageFormat.JPEG)', txt)
-              txt = re.sub(r'\.getOutputSizes\(\s*\)', '.getOutputSizes(android.graphics.ImageFormat.JPEG)', txt)
-              # Also handle 1-arg getSupportedResolutions(cameraInfo) missing format p1
-              txt = re.sub(r'getSupportedResolutions\(\s*([a-zA-Z0-9_]+)\s*\)', r'getSupportedResolutions(\1, android.graphics.ImageFormat.JPEG)', txt)
-              open(p1, "w", encoding="utf-8").write(txt)
-              print("Patched HardwareCapabilityInspector.kt")
+              lines = open(p1, "r", encoding="utf-8").readlines()
+              new_lines = []
+              for idx, line in enumerate(lines, start=1):
+                  line = line.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
+                  line = line.replace("OUTPUT_FORMAT_JPEG_R", "4101")
+                  if idx == 98 and line.rstrip().endswith(")"):
+                      # Add missing p1 (ImageFormat.JPEG) before the closing parenthesis on line 98
+                      pos = line.rfind(")")
+                      line = line[:pos] + ", android.graphics.ImageFormat.JPEG" + line[pos:]
+                  new_lines.append(line)
+              open(p1, "w", encoding="utf-8").writelines(new_lines)
+              print("Patched HardwareCapabilityInspector.kt line 98 & 102")
 
-          # Fix 3: LuxCameraController.kt
+          # Fix LuxCameraController.kt (line 210)
           p2 = "app/src/main/java/com/luxcam/app/camera/LuxCameraController.kt"
           if os.path.exists(p2):
               txt = open(p2, "r", encoding="utf-8").read()
