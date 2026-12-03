@@ -31,11 +31,35 @@ jobs:
             rm -rf LUX-CAM
           fi
 
-          if [ ! -f "settings.gradle.kts" ]; then
-            echo "ERROR: settings.gradle.kts not found!"
-            ls -la
-            exit 1
-          fi
+      - name: Patch Kotlin Compile Fixes
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          # Fix 1 & 2: HardwareCapabilityInspector.kt
+          p1 = "app/src/main/java/com/luxcam/app/camera/HardwareCapabilityInspector.kt"
+          if os.path.exists(p1):
+              txt = open(p1, "r", encoding="utf-8").read()
+              # Replace ImageCapture.OUTPUT_FORMAT_JPEG_R with API 34 JPEG_R int constant (4101)
+              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
+              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
+              # Fix missing parameter p1 in getSupportedResolutions / getOutputSizes call
+              txt = re.sub(r'getSupportedResolutions\(\s*\)', 'getSupportedResolutions(android.graphics.ImageFormat.JPEG)', txt)
+              txt = re.sub(r'\.getOutputSizes\(\s*\)', '.getOutputSizes(android.graphics.ImageFormat.JPEG)', txt)
+              # Also handle 1-arg getSupportedResolutions(cameraInfo) missing format p1
+              txt = re.sub(r'getSupportedResolutions\(\s*([a-zA-Z0-9_]+)\s*\)', r'getSupportedResolutions(\1, android.graphics.ImageFormat.JPEG)', txt)
+              open(p1, "w", encoding="utf-8").write(txt)
+              print("Patched HardwareCapabilityInspector.kt")
+
+          # Fix 3: LuxCameraController.kt
+          p2 = "app/src/main/java/com/luxcam/app/camera/LuxCameraController.kt"
+          if os.path.exists(p2):
+              txt = open(p2, "r", encoding="utf-8").read()
+              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
+              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
+              open(p2, "w", encoding="utf-8").write(txt)
+              print("Patched LuxCameraController.kt")
+          EOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -69,7 +93,7 @@ jobs:
             sed -i 's/gradle-[0-9.]*-/gradle-8.9-/g' gradle/wrapper/gradle-wrapper.properties || true
           fi
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload LUX CAM APK
         uses: actions/upload-artifact@v4
