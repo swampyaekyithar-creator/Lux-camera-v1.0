@@ -1,1 +1,68 @@
+name: Build LUX CAM APK
 
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack Setup Script if Present
+        run: |
+          if [ -f "lux_cam_optimized_setup.txt" ] && [ ! -f "gradlew" ]; then
+            bash lux_cam_optimized_setup.txt
+            if [ -d "LUX-CAM" ]; then
+              cp -rn LUX-CAM/. .
+              rm -rf LUX-CAM
+            fi
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Configure App Icon (Exact Original Image)
+        run: |
+          mkdir -p app/src/main/res/drawable
+          if [ -f "app_icon.jpg" ]; then
+            cp app_icon.jpg app/src/main/res/drawable/app_icon.jpg
+          elif [ -f "20499.jpg" ]; then
+            cp 20499.jpg app/src/main/res/drawable/app_icon.jpg
+          elif [ -f "app_icon.png" ]; then
+            cp app_icon.png app/src/main/res/drawable/app_icon.png
+          fi
+
+          if [ -f "app/src/main/res/drawable/app_icon.jpg" ] || [ -f "app/src/main/res/drawable/app_icon.png" ]; then
+            rm -rf app/src/main/res/mipmap-anydpi-v26
+            rm -f app/src/main/res/mipmap-*/ic_launcher*
+            sed -i 's|@mipmap/ic_launcher_round|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
+            sed -i 's|@mipmap/ic_launcher|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
+          fi
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload LUX CAM APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUX-CAM-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+          
