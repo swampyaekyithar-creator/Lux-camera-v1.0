@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+env:
+  GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,11 +18,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack Setup Script
+      - name: Unpack LUX CAM Project
         run: |
           SETUP_FILE=$(find . -maxdepth 2 -name "*.txt" | head -n 1)
           if [ -n "$SETUP_FILE" ] && [ ! -f "settings.gradle.kts" ] && [ ! -f "LUX-CAM/settings.gradle.kts" ]; then
-            echo "Running setup script: $SETUP_FILE"
+            echo "Unpacking from: $SETUP_FILE"
             bash "$SETUP_FILE"
           fi
 
@@ -28,8 +31,11 @@ jobs:
             rm -rf LUX-CAM
           fi
 
-          echo "=== Files in repository after unpack ==="
-          ls -la
+          if [ ! -f "settings.gradle.kts" ]; then
+            echo "ERROR: settings.gradle.kts not found!"
+            ls -la
+            exit 1
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -37,37 +43,33 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Configure App Icon (Exact Original Image)
+      - name: Install Required Android SDK Packages
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Configure Exact Original App Icon
         run: |
           mkdir -p app/src/main/res/drawable
-          ICON_SRC=$(find . -maxdepth 2 \( -name "app_icon.jpg" -o -name "20499.jpg" -o -name "app_icon.png" \) | head -n 1)
+          ICON_SRC=$(find . -maxdepth 2 \( -name "app_icon.jpg" -o -name "20499.jpg" -o -name "app_icon.png" -o -name "*.jpg" -o -name "*.png" \) ! -path "./app/*" | head -n 1)
           if [ -n "$ICON_SRC" ]; then
-            EXT="${ICON_SRC##*.}"
-            cp "$ICON_SRC" "app/src/main/res/drawable/app_icon.$EXT"
+            echo "Applying exact icon from: $ICON_SRC"
+            python3 -c "from PIL import Image; Image.open('$ICON_SRC').save('app/src/main/res/drawable/app_icon.png', 'PNG')" 2>/dev/null || cp "$ICON_SRC" app/src/main/res/drawable/app_icon.png
             rm -rf app/src/main/res/mipmap-anydpi-v26
             rm -f app/src/main/res/mipmap-*/ic_launcher*
             sed -i 's|@mipmap/ic_launcher_round|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
             sed -i 's|@mipmap/ic_launcher|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
           fi
 
-      - name: Accept Android SDK Licenses
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-
-      - name: Build Debug APK
+      - name: Prepare Gradle 8.9 & Build Debug APK
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon --stacktrace
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.9
           else
-            echo "gradlew not found, using system gradle..."
-            gradle wrapper --gradle-version 8.5 || true
-            if [ -f "./gradlew" ]; then
-              chmod +x gradlew
-              ./gradlew assembleDebug --no-daemon --stacktrace
-            else
-              gradle assembleDebug --no-daemon --stacktrace
-            fi
+            sed -i 's/gradle-[0-9.]*-/gradle-8.9-/g' gradle/wrapper/gradle-wrapper.properties || true
           fi
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload LUX CAM APK
         uses: actions/upload-artifact@v4
