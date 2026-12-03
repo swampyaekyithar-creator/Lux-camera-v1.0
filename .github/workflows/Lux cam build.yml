@@ -17,21 +17,19 @@ jobs:
 
       - name: Unpack Setup Script
         run: |
-          if [ ! -f "gradlew" ]; then
-            SETUP_FILE=$(ls *.txt 2>/dev/null | head -n 1)
-            if [ -n "$SETUP_FILE" ]; then
-              echo "Running setup script: $SETUP_FILE"
-              bash "$SETUP_FILE"
-              if [ -d "LUX-CAM" ]; then
-                cp -rn LUX-CAM/. .
-                rm -rf LUX-CAM
-              fi
-            else
-              echo "ERROR: No .txt setup script found in repository root!"
-              ls -la
-              exit 1
-            fi
+          SETUP_FILE=$(find . -maxdepth 2 -name "*.txt" | head -n 1)
+          if [ -n "$SETUP_FILE" ] && [ ! -f "settings.gradle.kts" ] && [ ! -f "LUX-CAM/settings.gradle.kts" ]; then
+            echo "Running setup script: $SETUP_FILE"
+            bash "$SETUP_FILE"
           fi
+
+          if [ -d "LUX-CAM" ]; then
+            cp -rn LUX-CAM/. .
+            rm -rf LUX-CAM
+          fi
+
+          echo "=== Files in repository after unpack ==="
+          ls -la
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -42,15 +40,10 @@ jobs:
       - name: Configure App Icon (Exact Original Image)
         run: |
           mkdir -p app/src/main/res/drawable
-          if [ -f "app_icon.jpg" ]; then
-            cp app_icon.jpg app/src/main/res/drawable/app_icon.jpg
-          elif [ -f "20499.jpg" ]; then
-            cp 20499.jpg app/src/main/res/drawable/app_icon.jpg
-          elif [ -f "app_icon.png" ]; then
-            cp app_icon.png app/src/main/res/drawable/app_icon.png
-          fi
-
-          if [ -f "app/src/main/res/drawable/app_icon.jpg" ] || [ -f "app/src/main/res/drawable/app_icon.png" ]; then
+          ICON_SRC=$(find . -maxdepth 2 \( -name "app_icon.jpg" -o -name "20499.jpg" -o -name "app_icon.png" \) | head -n 1)
+          if [ -n "$ICON_SRC" ]; then
+            EXT="${ICON_SRC##*.}"
+            cp "$ICON_SRC" "app/src/main/res/drawable/app_icon.$EXT"
             rm -rf app/src/main/res/mipmap-anydpi-v26
             rm -f app/src/main/res/mipmap-*/ic_launcher*
             sed -i 's|@mipmap/ic_launcher_round|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
@@ -60,16 +53,26 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            echo "gradlew not found, using system gradle..."
+            gradle wrapper --gradle-version 8.5 || true
+            if [ -f "./gradlew" ]; then
+              chmod +x gradlew
+              ./gradlew assembleDebug --no-daemon --stacktrace
+            else
+              gradle assembleDebug --no-daemon --stacktrace
+            fi
+          fi
 
       - name: Upload LUX CAM APK
         uses: actions/upload-artifact@v4
         with:
           name: LUX-CAM-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/build/outputs/apk/debug/*.apk"
           retention-days: 30
           
