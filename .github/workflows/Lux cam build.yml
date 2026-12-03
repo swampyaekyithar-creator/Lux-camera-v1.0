@@ -15,13 +15,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack Setup Script if Present
+      - name: Unpack Setup Script
         run: |
-          if [ -f "lux_cam_optimized_setup.txt" ] && [ ! -f "gradlew" ]; then
-            bash lux_cam_optimized_setup.txt
-            if [ -d "LUX-CAM" ]; then
-              cp -rn LUX-CAM/. .
-              rm -rf LUX-CAM
+          if [ ! -f "gradlew" ]; then
+            SETUP_FILE=$(ls *.txt 2>/dev/null | head -n 1)
+            if [ -n "$SETUP_FILE" ]; then
+              echo "Running setup script: $SETUP_FILE"
+              bash "$SETUP_FILE"
+              if [ -d "LUX-CAM" ]; then
+                cp -rn LUX-CAM/. .
+                rm -rf LUX-CAM
+              fi
+            else
+              echo "ERROR: No .txt setup script found in repository root!"
+              ls -la
+              exit 1
             fi
           fi
 
@@ -30,7 +38,6 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
 
       - name: Configure App Icon (Exact Original Image)
         run: |
