@@ -49,9 +49,9 @@ jobs:
               for idx, line in enumerate(lines, start=1):
                   line = line.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
                   line = line.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-                  if idx in (97, 98) and "DynamicRange" not in line and line.rstrip().endswith(")"):
+                  if idx in (97, 98) and "ImageFormat" not in line and line.rstrip().endswith(")"):
                       pos = line.rfind(")")
-                      line = line[:pos] + ", androidx.camera.core.DynamicRange.SDR" + line[pos:]
+                      line = line[:pos] + ", android.graphics.ImageFormat.JPEG" + line[pos:]
                   new_lines.append(line)
               open(p1, "w", encoding="utf-8").writelines(new_lines)
 
