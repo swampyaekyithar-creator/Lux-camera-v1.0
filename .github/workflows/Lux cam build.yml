@@ -31,35 +31,11 @@ jobs:
             rm -rf LUX-CAM
           fi
 
-      - name: Patch Kotlin Compile Fixes
-        run: |
-          python3 - << 'EOF'
-          import os
-
-          # Fix HardwareCapabilityInspector.kt (lines 98 & 102)
-          p1 = "app/src/main/java/com/luxcam/app/camera/HardwareCapabilityInspector.kt"
-          if os.path.exists(p1):
-              lines = open(p1, "r", encoding="utf-8").readlines()
-              new_lines = []
-              for idx, line in enumerate(lines, start=1):
-                  line = line.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
-                  line = line.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-                  if idx == 98 and line.rstrip().endswith(")"):
-                      pos = line.rfind(")")
-                      line = line[:pos] + ", androidx.camera.core.DynamicRange.SDR" + line[pos:]
-                  new_lines.append(line)
-              open(p1, "w", encoding="utf-8").writelines(new_lines)
-              print("Patched HardwareCapabilityInspector.kt line 98 & 102")
-
-          # Fix LuxCameraController.kt (line 210)
-          p2 = "app/src/main/java/com/luxcam/app/camera/LuxCameraController.kt"
-          if os.path.exists(p2):
-              txt = open(p2, "r", encoding="utf-8").read()
-              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
-              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-              open(p2, "w", encoding="utf-8").write(txt)
-              print("Patched LuxCameraController.kt")
-          EOF
+          if [ ! -f "settings.gradle.kts" ]; then
+            echo "ERROR: settings.gradle.kts not found!"
+            ls -la
+            exit 1
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
