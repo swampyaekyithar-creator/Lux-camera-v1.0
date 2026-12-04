@@ -40,20 +40,20 @@ jobs:
       - name: Patch Kotlin Compile Compatibility
         run: |
           python3 - << 'EOF'
-          import os
+          import os, re
 
           p1 = "app/src/main/java/com/luxcam/app/camera/HardwareCapabilityInspector.kt"
           if os.path.exists(p1):
-              lines = open(p1, "r", encoding="utf-8").readlines()
-              new_lines = []
-              for idx, line in enumerate(lines, start=1):
-                  line = line.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
-                  line = line.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-                  if idx in (97, 98) and "ImageFormat" not in line and line.rstrip().endswith(")"):
-                      pos = line.rfind(")")
-                      line = line[:pos] + ", android.graphics.ImageFormat.JPEG" + line[pos:]
-                  new_lines.append(line)
-              open(p1, "w", encoding="utf-8").writelines(new_lines)
+              txt = open(p1, "r", encoding="utf-8").read()
+              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
+              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
+              # Fix isQualitySupported(quality) -> isQualitySupported(quality, DynamicRange.SDR)
+              txt = re.sub(
+                  r'isQualitySupported\(\s*([a-zA-Z0-9_.]+)\s*\)',
+                  r'isQualitySupported(\1, androidx.camera.core.DynamicRange.SDR)',
+                  txt
+              )
+              open(p1, "w", encoding="utf-8").write(txt)
 
           p2 = "app/src/main/java/com/luxcam/app/camera/LuxCameraController.kt"
           if os.path.exists(p2):
