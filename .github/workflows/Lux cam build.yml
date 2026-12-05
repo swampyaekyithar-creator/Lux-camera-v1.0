@@ -37,53 +37,27 @@ jobs:
             exit 1
           fi
 
-      - name: Patch Kotlin Compile Compatibility
-        run: |
-          python3 - << 'EOF'
-          import os, re
-
-          p1 = "app/src/main/java/com/luxcam/app/camera/HardwareCapabilityInspector.kt"
-          if os.path.exists(p1):
-              txt = open(p1, "r", encoding="utf-8").read()
-              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
-              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-              # Fix isQualitySupported(quality) -> isQualitySupported(quality, DynamicRange.SDR)
-              txt = re.sub(
-                  r'isQualitySupported\(\s*([a-zA-Z0-9_.]+)\s*\)',
-                  r'isQualitySupported(\1, androidx.camera.core.DynamicRange.SDR)',
-                  txt
-              )
-              open(p1, "w", encoding="utf-8").write(txt)
-
-          p2 = "app/src/main/java/com/luxcam/app/camera/LuxCameraController.kt"
-          if os.path.exists(p2):
-              txt = open(p2, "r", encoding="utf-8").read()
-              txt = txt.replace("ImageCapture.OUTPUT_FORMAT_JPEG_R", "4101")
-              txt = txt.replace("OUTPUT_FORMAT_JPEG_R", "4101")
-              open(p2, "w", encoding="utf-8").write(txt)
-          EOF
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install Required Android SDK Packages
+      - name: Install Required Android SDK Packages (API 35 & Build Tools 35.0.0)
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Configure Exact Original App Icon
+      - name: Configure Exact Provided App Icon
         run: |
           mkdir -p app/src/main/res/drawable
           ICON_SRC=$(find . -maxdepth 2 \( -name "app_icon.jpg" -o -name "20499.jpg" -o -name "app_icon.png" -o -name "*.jpg" -o -name "*.png" \) ! -path "./app/*" | head -n 1)
           if [ -n "$ICON_SRC" ]; then
-            echo "Applying exact icon from: $ICON_SRC"
-            rm -f app/src/main/res/drawable/app_icon.*
+            echo "Applying exact provided icon from: $ICON_SRC"
+            rm -f app/src/main/res/drawable/app_icon.xml
+            python3 -c "from PIL import Image; Image.open('$ICON_SRC').save('app/src/main/res/drawable/app_icon.png', 'PNG')" 2>/dev/null || cp "$ICON_SRC" app/src/main/res/drawable/app_icon.png
             rm -rf app/src/main/res/mipmap-anydpi-v26
             rm -f app/src/main/res/mipmap-*/ic_launcher*
-            python3 -c "from PIL import Image; Image.open('$ICON_SRC').save('app/src/main/res/drawable/app_icon.png', 'PNG')" 2>/dev/null || cp "$ICON_SRC" app/src/main/res/drawable/app_icon.png
             sed -i 's|@mipmap/ic_launcher_round|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
             sed -i 's|@mipmap/ic_launcher|@drawable/app_icon|g' app/src/main/AndroidManifest.xml
           fi
